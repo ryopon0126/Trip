@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>旅の行き先ストック帳 | Trip Spot Vault</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="pb-24 md:pb-12">
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3">
+      <div class="flex items-center justify-between gap-2">
+        <!-- 旅行セレクター -->
+        <div class="flex items-center gap-2 flex-1 min-w-0">
+          <span class="text-xl shrink-0">🧳</span>
+          <select id="tripSelector" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm md:text-base rounded-lg px-3 py-2 truncate max-w-[210px] sm:max-w-xs border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          </select>
+          <button onclick="openNewTripModal()" title="新しい旅行を追加" class="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold text-sm px-2.5 py-2 rounded-lg border border-indigo-200 transition">
+            ＋
+          </button>
+          <button onclick="deleteCurrentTrip()" title="現在の旅行を削除" class="shrink-0 text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+        </div>
+
+        <!-- 同期ステータス＆PC用追加ボタン -->
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="syncStatus" class="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+            ⏳ 接続中...
+          </span>
+          <button onclick="openSpotModal()" class="hidden md:flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm px-4 py-2 rounded-lg shadow-sm transition">
+            <span>＋ スポット追加</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 検索バー＆ガチャ -->
+      <div class="mt-3 flex gap-2">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input type="text" id="searchInput" placeholder="店名・エリア・メモで検索..." class="w-full pl-9 pr-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <button onclick="pickRandomSpot()" class="shrink-0 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm px-3 py-2 rounded-lg shadow-sm flex items-center gap-1 transition active:scale-95">
+          <span>🎲 迷ったらガチャ</span>
+        </button>
+      </div>
+
+      <!-- タグフィルター -->
+      <div id="tagFilterBar" class="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="max-w-5xl mx-auto px-4 pt-4">
+    <div class="flex items-center justify-between text-xs text-slate-500 mb-3">
+      <span id="spotCountText">読み込み中...</span>
+      <label class="flex items-center gap-1.5 cursor-pointer select-none">
+        <input type="checkbox" id="hideVisitedToggle" class="rounded text-indigo-600 focus:ring-indigo-500">
+        <span>行った場所を隠す</span>
+      </label>
+    </div>
+
+    <!-- スポット一覧グリッド -->
+    <div id="spotGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    </div>
+
+    <!-- 空状態 -->
+    <div id="emptyState" class="hidden text-center py-16">
+      <div class="text-4xl mb-3">🗺️</div>
+      <p class="text-slate-600 font-bold">候補スポットがまだありません</p>
+      <p class="text-slate-400 text-sm mt-1">右下の「＋ スポット追加」から行きたい場所を登録しよう！</p>
+    </div>
+  </main>
+
+  <!-- スマホ用フローティング追加ボタン -->
+  <button onclick="openSpotModal()" class="md:hidden fixed bottom-5 right-5 z-30 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-3.5 rounded-full shadow-lg flex items-center gap-2 transition active:scale-95">
+    <span class="text-lg leading-none">＋</span>
+    <span class="text-sm">スポット追加</span>
+  </button>
+
+  <!-- スポット追加・編集モーダル -->
+  <div id="spotModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="sticky top-0 bg-white px-5 py-4 border-b border-slate-100 flex items-center justify-between z-10">
+        <h2 id="modalTitle" class="font-bold text-lg text-slate-800">スポットを追加</h2>
+        <button onclick="closeSpotModal()" class="text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+
+      <form id="spotForm" class="p-5 space-y-4">
+        <input type="hidden" id="editSpotId">
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">スポット・店名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="spotName" required placeholder="例：日本橋オタロード、裏なんば居酒屋〇〇" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">タグ（カンマ区切り・複数可）</label>
+          <input type="text" id="spotTags" placeholder="例：難波・日本橋, グルメ, 雨OK" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <div class="flex flex-wrap gap-1.5 mt-1.5">
+            <button type="button" onclick="appendTag('難波・日本橋')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+難波・日本橋</button>
+            <button type="button" onclick="appendTag('梅田')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+梅田</button>
+            <button type="button" onclick="appendTag('グルメ')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+グルメ</button>
+            <button type="button" onclick="appendTag('遊び・趣味')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+遊び・趣味</button>
+            <button type="button" onclick="appendTag('雨OK')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+雨OK</button>
+            <button type="button" onclick="appendTag('すぐ入れる')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded">+すぐ入れる</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold text-slate-700">Googleマップ URL</label>
+            <button type="button" onclick="autoGenerateMapUrl()" class="text-xs text-indigo-600 hover:text-indigo-800 font-bold">
+              ✨ 店名からマップURL自動作成
+            </button>
+          </div>
+          <input type="url" id="spotMapUrl" placeholder="https://maps.google.com/..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">他参考サイト URL（食べログ・公式・Xなど）</label>
+          <input type="url" id="spotRefUrl" placeholder="https://..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">画像（写真を選択 or 画像URL）</label>
+          <div class="flex items-center gap-2">
+            <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-lg border border-slate-300 shrink-0">
+              📷 写真を選ぶ
+              <input type="file" id="spotImageFile" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+            </label>
+            <input type="text" id="spotImageUrl" placeholder="または画像URLを貼り付け" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div id="imagePreviewBox" class="hidden mt-2 relative">
+            <img id="imagePreview" src="" class="w-full h-36 object-cover rounded-lg border border-slate-200">
+            <button type="button" onclick="clearImage()" class="absolute top-2 right-2 bg-slate-900/70 text-white text-xs px-2 py-1 rounded">削除</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">備考・メモ（営業時間・予算・やりたいこと）</label>
+          <textarea id="spotMemo" rows="3" placeholder="例：11時オープン。カードショップ巡りのあとに寄りたい！予算2000円くらい" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="closeSpotModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">キャンセル</button>
+          <button type="submit" id="saveSpotBtn" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm shadow-sm">保存して全員に共有</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ガチャ結果モーダル -->
+  <div id="gachaModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-6 text-center shadow-2xl">
+      <div class="text-4xl mb-2">🎯</div>
+      <p class="text-xs font-bold text-amber-600 uppercase tracking-wider">次に行く候補はコレ！</p>
+      <h3 id="gachaTitle" class="text-xl font-bold text-slate-800 mt-1"></h3>
+      <p id="gachaTags" class="text-xs text-slate-500 mt-1"></p>
+      <p id="gachaMemo" class="text-sm text-slate-600 bg-slate-50 p-3 rounded-xl mt-3 text-left"></p>
+      <div class="mt-4 flex flex-col gap-2">
+        <a id="gachaMapBtn" href="#" target="_blank" rel="noopener" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm">📍 Googleマップで開く</a>
+        <div class="flex gap-2">
+          <button onclick="pickRandomSpot()" class="flex-1 py-2 bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold rounded-xl text-xs">🎲 もう一回回す</button>
+          <button onclick="document.getElementById('gachaModal').classList.add('hidden')" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-xs">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase SDK & アプリロジック -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc,
+      onSnapshot, query, orderBy, getDocs
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // あなたのFirebaseプロジェクト設定（osaka-trip-7ad2a）
+    const firebaseConfig = {
+      apiKey: "AIzaSyBKENcbOBBq4GRSMJdwV2OxDPifw3lYwf8",
+      authDomain: "osaka-trip-7ad2a.firebaseapp.com",
+      projectId: "osaka-trip-7ad2a",
+      storageBucket: "osaka-trip-7ad2a.firebasestorage.app",
+      messagingSenderId: "226182226763",
+      appId: "1:226182226763:web:bc370d6dd11b01d32b3ece",
+      measurementId: "G-2VJE0MSB1K"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let trips = [];
+    let currentTripId = localStorage.getItem('selectedTripId') || 'osaka-2026-12';
+    let spots = [];
+    let selectedTag = 'すべて';
+    let unsubscribeSpots = null;
+
+    const DEFAULT_TRIP_ID = 'osaka-2026-12';
+    const INITIAL_SPOTS = [
+      {
+        name: "日本橋オタロード＆カードショップ巡り",
+        tags: ["難波・日本橋", "遊び・趣味", "雨OK"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E6%97%A5%E6%9C%AC%E6%A9%8B%E3%82%AA%E3%82%BF%E3%83%AD%E3%83%BC%E3%83%89",
+        refUrl: "",
+        imageUrl: "",
+        memo: "ゲーム・トレカ・PCパーツショップ密集エリア。時間潰しにも最適！",
+        visited: false,
+        favorite: true,
+        createdAt: Date.now() - 8000
+      },
+      {
+        name: "裏なんば 居酒屋・食べ歩きエリア",
+        tags: ["難波・日本橋", "グルメ"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E8%A3%8F%E3%81%AA%E3%82%93%E3%81%B0",
+        refUrl: "",
+        imageUrl: "",
+        memo: "夕方〜夜の飲み歩き候補。立ち飲みや焼き鳥、串カツなど店が豊富。",
+        visited: false,
+        favorite: true,
+        createdAt: Date.now() - 7000
+      },
+      {
+        name: "ボードゲームカフェ（難波・日本橋周辺）",
+        tags: ["難波・日本橋", "遊び・趣味", "雨OK", "すぐ入れる"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E9%9B%A3%E6%B3%A2+%E3%83%9C%E3%83%BC%E3%83%89%E3%82%B2%E3%83%BC%E3%83%A0%E3%82%AB%E3%83%95%E3%82%A7",
+        refUrl: "",
+        imageUrl: "",
+        memo: "歩き疲れた時や雨の日の避難先。4人で盛り上がれるゲーム多数。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 6000
+      },
+      {
+        name: "ラウンドワンスタジアム 千日前店",
+        tags: ["難波・日本橋", "遊び・趣味", "雨OK", "すぐ入れる"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E3%83%A9%E3%82%A6%E3%83%B3%E3%83%89%E3%83%AF%E3%83%B3%E3%82%B9%E3%82%BF%E3%82%B8%E3%82%A2%E3%83%A0+%E5%8D%83%E6%97%A5%E5%89%8D%E5%BA%97",
+        refUrl: "",
+        imageUrl: "",
+        memo: "スポッチャ・ゲーセン・カラオケ完備。困ったらここに行けば間違いない。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 5000
+      },
+      {
+        name: "道頓堀・心斎橋グリコサイン周辺",
+        tags: ["難波・日本橋", "観光", "グルメ"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E9%81%93%E9%A0%93%E5%A0%80+%E3%82%B0%E3%83%AA%E3%82%B3%E3%82%B5%E3%82%A4%E3%83%B3",
+        refUrl: "",
+        imageUrl: "",
+        memo: "大分の友達向け王道観光スポット。たこ焼き食べ比べ＆記念撮影。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 4000
+      },
+      {
+        name: "新世界・通天閣＆ジャンジャン横丁",
+        tags: ["天王寺・新世界", "観光", "グルメ"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E6%96%B0%E4%B8%96%E7%95%8C+%E3%82%B8%E3%83%A3%E3%83%B3%E3%82%B8%E3%83%A3%E3%83%B3%E6%A8%AA%E4%B8%81",
+        refUrl: "",
+        imageUrl: "",
+        memo: "昼飲み・串カツ・射的などレトロな雰囲気を楽しめる定番エリア。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 3000
+      },
+      {
+        name: "梅田スカイビル・空中庭園＆地下街グルメ",
+        tags: ["梅田", "観光", "グルメ", "雨OK"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E6%A2%85%E7%94%B0%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%93%E3%83%AB",
+        refUrl: "",
+        imageUrl: "",
+        memo: "キタ方面に行くならここ。新梅田食道街でサクッと飯もアリ。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 2000
+      },
+      {
+        name: "福島エリア ラーメン・激戦区グルメ",
+        tags: ["梅田", "グルメ"],
+        mapUrl: "https://www.google.com/maps/search/?api=1&query=%E5%A4%A7%E9%98%AA+%E7%A6%8F%E5%B3%B6+%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3",
+        refUrl: "",
+        imageUrl: "",
+        memo: "燃えよ麺助・みつ星製麺所など名店揃い。お昼ご飯の候補に。",
+        visited: false,
+        favorite: false,
+        createdAt: Date.now() - 1000
+      }
+    ];
+
+    // 初期データセットアップ＆リアルタイム監視開始
+    async function initApp() {
+      try {
+        const tripsRef = collection(db, 'trips');
+        const snap = await getDocs(tripsRef);
+        if (snap.empty) {
+          await setDoc(doc(db, 'trips', DEFAULT_TRIP_ID), {
+            name: '2026年12月 大阪4人旅',
+            createdAt: Date.now()
+          });
+          const spotsRef = collection(db, 'trips', DEFAULT_TRIP_ID, 'spots');
+          for (const item of INITIAL_SPOTS) {
+            await addDoc(spotsRef, item);
+          }
+        }
+
+        // 旅行リストをリアルタイム監視
+        onSnapshot(query(tripsRef, orderBy('createdAt', 'asc')), (snapshot) => {
+          trips = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (!trips.find(t => t.id === currentTripId) && trips.length > 0) {
+            currentTripId = trips[0].id;
+          }
+          renderTripSelector();
+          subscribeSpots(currentTripId);
+          updateSyncBadge(true);
+        }, (err) => {
+          console.error(err);
+          updateSyncBadge(false);
+        });
+      } catch (e) {
+        console.error(e);
+        updateSyncBadge(false);
+      }
+    }
+
+    function updateSyncBadge(connected) {
+      const badge = document.getElementById('syncStatus');
+      if (connected) {
+        badge.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+        badge.textContent = "🟢 リアルタイム同期中";
+      } else {
+        badge.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200";
+        badge.textContent = "🔴 接続エラー";
+      }
+    }
+
+    function subscribeSpots(tripId) {
+      if (unsubscribeSpots) unsubscribeSpots();
+      if (!tripId) return;
+      const spotsRef = collection(db, 'trips', tripId, 'spots');
+      unsubscribeSpots = onSnapshot(query(spotsRef, orderBy('createdAt', 'desc')), (snapshot) => {
+        spots = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderTagFilters();
+        renderSpots();
+      });
+    }
+
+    function renderTripSelector() {
+      const selector = document.getElementById('tripSelector');
+      selector.innerHTML = trips.map(t =>
+        `<option value="${t.id}" ${t.id === currentTripId ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
+      ).join('');
+    }
+
+    document.getElementById('tripSelector').addEventListener('change', (e) => {
+      currentTripId = e.target.value;
+      localStorage.setItem('selectedTripId', currentTripId);
+      selectedTag = 'すべて';
+      subscribeSpots(currentTripId);
+    });
+
+    function renderTagFilters() {
+      const tagSet = new Set(['すべて', '★お気に入り']);
+      spots.forEach(s => (s.tags || []).forEach(t => tagSet.add(t)));
+      const bar = document.getElementById('tagFilterBar');
+      bar.innerHTML = Array.from(tagSet).map(tag => {
+        const active = selectedTag === tag;
+        return `<button onclick="selectTag('${escapeHtml(tag)}')" class="shrink-0 px-3 py-1 rounded-full text-xs font-bold transition ${
+          active
+            ? 'bg-indigo-600 text-white shadow-sm'
+            : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+        }">${tag === 'すべて' || tag === '★お気に入り' ? tag : '#' + escapeHtml(tag)}</button>`;
+      }).join('');
+    }
+
+    window.selectTag = (tag) => {
+      selectedTag = tag;
+      renderTagFilters();
+      renderSpots();
+    };
+
+    function renderSpots() {
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+      const hideVisited = document.getElementById('hideVisitedToggle').checked;
+
+      const filtered = spots.filter(s => {
+        if (hideVisited && s.visited) return false;
+        if (selectedTag === '★お気に入り' && !s.favorite) return false;
+        if (selectedTag !== 'すべて' && selectedTag !== '★お気に入り') {
+          if (!(s.tags || []).includes(selectedTag)) return false;
+        }
+        if (keyword) {
+          const text = `${s.name} ${(s.tags || []).join(' ')} ${s.memo || ''}`.toLowerCase();
+          if (!text.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('spotCountText').textContent = `表示中: ${filtered.length}件 / 全${spots.length}件`;
+      const grid = document.getElementById('spotGrid');
+      const empty = document.getElementById('emptyState');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = filtered.map(s => {
+        const tagsHtml = (s.tags || []).map(t =>
+          `<span class="bg-indigo-50 text-indigo-700 text-[11px] font-bold px-2 py-0.5 rounded">#${escapeHtml(t)}</span>`
+        ).join('');
+
+        const imgHtml = s.imageUrl
+          ? `<img src="${escapeHtml(s.imageUrl)}" alt="${escapeHtml(s.name)}" class="w-full h-40 object-cover border-b border-slate-100">`
+          : '';
+
+        return `
+          <div class="bg-white rounded-2xl border ${s.visited ? 'border-slate-200 opacity-65' : 'border-slate-200'} shadow-sm overflow-hidden flex flex-col justify-between transition hover:shadow-md">
+            <div>
+              ${imgHtml}
+              <div class="p-4">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-bold text-base text-slate-800 leading-snug ${s.visited ? 'line-through text-slate-500' : ''}">
+                    ${escapeHtml(s.name)}
+                  </h3>
+                  <button onclick="toggleFavorite('${s.id}', ${!s.favorite})" class="text-lg shrink-0 leading-none ${s.favorite ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}" title="お気に入り">
+                    ★
+                  </button>
+                </div>
+                <div class="flex flex-wrap gap-1 mt-2">${tagsHtml}</div>
+                ${s.memo ? `<p class="text-xs text-slate-600 mt-2.5 bg-slate-50 p-2.5 rounded-lg leading-relaxed whitespace-pre-line">${escapeHtml(s.memo)}</p>` : ''}
+              </div>
+            </div>
+
+            <div class="px-4 pb-4 pt-1 flex flex-col gap-2">
+              <div class="flex gap-2">
+                ${s.mapUrl ? `<a href="${escapeHtml(s.mapUrl)}" target="_blank" rel="noopener" class="flex-1 text-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 rounded-lg transition">📍 Googleマップ</a>` : ''}
+                ${s.refUrl ? `<a href="${escapeHtml(s.refUrl)}" target="_blank" rel="noopener" class="flex-1 text-center bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs py-2 rounded-lg transition">🔗 参考サイト</a>` : ''}
+              </div>
+              <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 text-xs">
+                <button onclick="toggleVisited('${s.id}', ${!s.visited})" class="font-bold flex items-center gap-1 ${s.visited ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'}">
+                  <span>${s.visited ? '✅ 行った済み' : '⬜ 未訪問'}</span>
+                </button>
+                <div class="flex items-center gap-3 text-slate-400">
+                  <button onclick="editSpot('${s.id}')" class="hover:text-indigo-600 font-medium">編集</button>
+                  <button onclick="deleteSpot('${s.id}')" class="hover:text-rose-600 font-medium">削除</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderSpots);
+    document.getElementById('hideVisitedToggle').addEventListener('change', renderSpots);
+
+    // モーダル操作・CRUD
+    window.openSpotModal = () => {
+      document.getElementById('modalTitle').textContent = 'スポットを追加';
+      document.getElementById('spotForm').reset();
+      document.getElementById('editSpotId').value = '';
+      clearImage();
+      document.getElementById('spotModal').classList.remove('hidden');
+    };
+
+    window.closeSpotModal = () => {
+      document.getElementById('spotModal').classList.add('hidden');
+    };
+
+    window.editSpot = (id) => {
+      const s = spots.find(item => item.id === id);
+      if (!s) return;
+      document.getElementById('modalTitle').textContent = 'スポットを編集';
+      document.getElementById('editSpotId').value = s.id;
+      document.getElementById('spotName').value = s.name || '';
+      document.getElementById('spotTags').value = (s.tags || []).join(', ');
+      document.getElementById('spotMapUrl').value = s.mapUrl || '';
+      document.getElementById('spotRefUrl').value = s.refUrl || '';
+      document.getElementById('spotImageUrl').value = s.imageUrl || '';
+      document.getElementById('spotMemo').value = s.memo || '';
+      if (s.imageUrl) {
+        document.getElementById('imagePreview').src = s.imageUrl;
+        document.getElementById('imagePreviewBox').classList.remove('hidden');
+      } else {
+        clearImage();
+      }
+      document.getElementById('spotModal').classList.remove('hidden');
+    };
+
+    window.appendTag = (tag) => {
+      const input = document.getElementById('spotTags');
+      const current = input.value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+      if (!current.includes(tag)) {
+        current.push(tag);
+        input.value = current.join(', ');
+      }
+    };
+
+    window.autoGenerateMapUrl = () => {
+      const name = document.getElementById('spotName').value.trim();
+      if (!name) {
+        alert('先に「スポット・店名」を入力してください！');
+        return;
+      }
+      document.getElementById('spotMapUrl').value = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('大阪 ' + name)}`;
+    };
+
+    window.handleImageUpload = (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_W = 700;
+          const scale = img.width > MAX_W ? MAX_W / img.width : 1;
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          document.getElementById('spotImageUrl').value = dataUrl;
+          document.getElementById('imagePreview').src = dataUrl;
+          document.getElementById('imagePreviewBox').classList.remove('hidden');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearImage = () => {
+      document.getElementById('spotImageUrl').value = '';
+      document.getElementById('spotImageFile').value = '';
+      document.getElementById('imagePreview').src = '';
+      document.getElementById('imagePreviewBox').classList.add('hidden');
+    };
+
+    document.getElementById('spotForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveSpotBtn');
+      btn.disabled = true;
+      btn.textContent = '保存中...';
+
+      const id = document.getElementById('editSpotId').value;
+      const name = document.getElementById('spotName').value.trim();
+      const tags = document.getElementById('spotTags').value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+      const mapUrl = document.getElementById('spotMapUrl').value.trim();
+      const refUrl = document.getElementById('spotRefUrl').value.trim();
+      const imageUrl = document.getElementById('spotImageUrl').value.trim();
+      const memo = document.getElementById('spotMemo').value.trim();
+
+      try {
+        if (id) {
+          await updateDoc(doc(db, 'trips', currentTripId, 'spots', id), {
+            name, tags, mapUrl, refUrl, imageUrl, memo
+          });
+        } else {
+          await addDoc(collection(db, 'trips', currentTripId, 'spots'), {
+            name, tags, mapUrl, refUrl, imageUrl, memo,
+            visited: false,
+            favorite: false,
+            createdAt: Date.now()
+          });
+        }
+        closeSpotModal();
+      } catch (err) {
+        alert('保存に失敗しました: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '保存して全員に共有';
+      }
+    });
+
+    window.toggleFavorite = async (id, state) => {
+      await updateDoc(doc(db, 'trips', currentTripId, 'spots', id), { favorite: state });
+    };
+
+    window.toggleVisited = async (id, state) => {
+      await updateDoc(doc(db, 'trips', currentTripId, 'spots', id), { visited: state });
+    };
+
+    window.deleteSpot = async (id) => {
+      if (!confirm('このスポットを削除しますか？（全員の画面からも消えます）')) return;
+      await deleteDoc(doc(db, 'trips', currentTripId, 'spots', id));
+    };
+
+    window.openNewTripModal = async () => {
+      const name = prompt('新しい旅行のタイトルを入力してください（例：2027年春 大分旅行）');
+      if (!name || !name.trim()) return;
+      const docRef = await addDoc(collection(db, 'trips'), {
+        name: name.trim(),
+        createdAt: Date.now()
+      });
+      currentTripId = docRef.id;
+      localStorage.setItem('selectedTripId', currentTripId);
+    };
+
+    window.deleteCurrentTrip = async () => {
+      if (trips.length <= 1) {
+        alert('最後の旅行リストは削除できません。');
+        return;
+      }
+      const target = trips.find(t => t.id === currentTripId);
+      if (!confirm(`「${target.name}」のリストを削除しますか？`)) return;
+      await deleteDoc(doc(db, 'trips', currentTripId));
+    };
+
+    window.pickRandomSpot = () => {
+      const unvisited = spots.filter(s => !s.visited);
+      const pool = unvisited.length > 0 ? unvisited : spots;
+      if (pool.length === 0) {
+        alert('候補スポットがまだ登録されていません！');
+        return;
+      }
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      document.getElementById('gachaTitle').textContent = pick.name;
+      document.getElementById('gachaTags').textContent = (pick.tags || []).map(t => '#' + t).join(' ');
+      document.getElementById('gachaMemo').textContent = pick.memo || 'メモなし';
+      const mapBtn = document.getElementById('gachaMapBtn');
+      if (pick.mapUrl) {
+        mapBtn.href = pick.mapUrl;
+        mapBtn.classList.remove('hidden');
+      } else {
+        mapBtn.classList.add('hidden');
+      }
+      document.getElementById('gachaModal').classList.remove('hidden');
+    };
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
